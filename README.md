@@ -75,7 +75,8 @@ git push origin v1.0.0
 
 ## 動作環境
 
-- Windows 11（Windows 10 でも動く想定）
+- Windows 11（動作確認済み）
+- Windows 10 は未確認です。仕組み上動く可能性はありますが、サポート対象外です
 
 ## ライセンス
 
