@@ -96,6 +96,71 @@ class Settings
     }
 }
 
+// ログイン時の自動起動（HKCU\...\Run にこの exe のパスを登録する。管理者権限は不要）
+static class AutoStart
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    // 設定アプリの「スタートアップ アプリ」でオフにされたかどうかはここに入る
+    const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    const string ValueName = "VDeskNum";
+
+    static string Command
+    {
+        get { return "\"" + Application.ExecutablePath + "\""; }
+    }
+
+    public static bool IsEnabled()
+    {
+        try
+        {
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
+            {
+                string value = key == null ? null : key.GetValue(ValueName) as string;
+                if (value == null) return false;
+
+                // exe を移動した場合は古いパスなので「オフ」扱い（クリックすると新しいパスで登録し直す）
+                string path = value.Trim().Trim('"');
+                if (!string.Equals(path, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+            {
+                byte[] state = key == null ? null : key.GetValue(ValueName) as byte[];
+                // 先頭バイトが奇数（0x03 など）なら設定アプリで無効化されている
+                if (state != null && state.Length > 0 && (state[0] & 1) == 1) return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool Set(bool enable)
+    {
+        try
+        {
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (enable) key.SetValue(ValueName, Command, RegistryValueKind.String);
+                else key.DeleteValue(ValueName, false);
+            }
+
+            // メニューから明示的にオンにしたときは、設定アプリ側の「無効」フラグも外す
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
+            {
+                if (key != null) key.DeleteValue(ValueName, false);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
+
 class TrayContext : ApplicationContext
 {
     const string ExplorerKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
@@ -113,7 +178,7 @@ class TrayContext : ApplicationContext
     readonly int sessionId;
     readonly Settings settings;
 
-    ToolStripMenuItem modeBarItem, modeFractionItem, sizeMenu;
+    ToolStripMenuItem modeBarItem, modeFractionItem, sizeMenu, autoStartItem;
     string lastState = "";
     IntPtr lastHIcon = IntPtr.Zero;
 
@@ -160,6 +225,10 @@ class TrayContext : ApplicationContext
         menu.Items.Add(sizeMenu);
 
         menu.Items.Add(new ToolStripSeparator());
+        autoStartItem = new ToolStripMenuItem("ログイン時に自動起動", null, delegate { ToggleAutoStart(); });
+        menu.Items.Add(autoStartItem);
+
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("終了", null, delegate { ExitApp(); }));
 
         UpdateMenuChecks();
@@ -168,6 +237,7 @@ class TrayContext : ApplicationContext
 
     void UpdateMenuChecks()
     {
+        autoStartItem.Checked = AutoStart.IsEnabled();
         modeBarItem.Checked = settings.Mode == DisplayMode.Bar;
         modeFractionItem.Checked = settings.Mode == DisplayMode.Fraction;
         foreach (ToolStripItem item in sizeMenu.DropDownItems)
@@ -175,6 +245,16 @@ class TrayContext : ApplicationContext
             var mi = item as ToolStripMenuItem;
             if (mi != null) mi.Checked = (int)mi.Tag == settings.SizePercent;
         }
+    }
+
+    void ToggleAutoStart()
+    {
+        if (!AutoStart.Set(!AutoStart.IsEnabled()))
+        {
+            MessageBox.Show("自動起動の設定を変更できませんでした。", "VDeskNum",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        UpdateMenuChecks();
     }
 
     void SetMode(DisplayMode mode)
