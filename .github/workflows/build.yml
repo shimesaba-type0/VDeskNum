@@ -15,6 +15,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe でタグを参照するため
+
+      - name: Determine version
+        id: version
+        shell: pwsh
+        run: |
+          # タグ上なら v1.0.0、タグ以降のコミットなら v1.0.0-3-gabc1234、タグがまだなければ短い SHA
+          $v = git describe --tags --always
+          "value=$v" >> $env:GITHUB_OUTPUT
 
       - name: Build with csc (.NET Framework 4)
         shell: pwsh
@@ -24,7 +34,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: VDeskNum
+          name: VDeskNum-${{ steps.version.outputs.value }}
           path: VDeskNum.exe
 
       - name: Create release (tag push only)
