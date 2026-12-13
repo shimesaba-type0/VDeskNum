@@ -35,11 +35,11 @@ Right-click the tray icon to change these settings. They are saved in `HKCU\Soft
 | Menu (Japanese) | English | Description |
 |---|---|---|
 | 表示形式 | Display style | 「番号＋位置バー」 number + position bar (default) / 「分数（3/8）」 fraction |
-| フォント... | Font... | Font family and weight for the digits (the size in the dialog is ignored) |
+| フォント... | Font... | Font family and style (bold/italic) for the digits (the size in the dialog is ignored) |
 | 文字サイズ | Text size | 100% (fills the icon) down to 60% |
-| ログイン時に自動起動 | Start at login | Turn on/off (registers in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; no admin rights needed) |
+| ログイン時に自動起動 | Start at login | Turn on/off (adds an entry to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; no admin rights needed) |
 
-Up to 10 desktops, the bar is split into segments. With 11 or more, a marker moves along a single bar.
+With up to 10 desktops, the bar is split into segments; with 11 or more, a marker moves along a single bar.
 
 ### Always show the icon
 
@@ -50,7 +50,7 @@ Go to Settings → Personalization → Taskbar → Other system tray icons and t
 
 Turn on 「ログイン時に自動起動」 (Start at login) from the tray icon's right-click menu.
 If you move the exe somewhere else, run it from the new location and turn the option on again to update the path.
-If you stop using the tool, turn the option off before deleting the exe so nothing is left in the registry.
+If you stop using the tool, turn the option off before deleting the exe so no startup entry is left behind. To also remove the display settings, delete `HKCU\Software\VDeskNum` with Registry Editor.
 
 ## Building from source
 
