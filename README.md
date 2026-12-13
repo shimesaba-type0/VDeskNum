@@ -86,6 +86,9 @@ Git Bash:
 
 ビルド成果物（Artifacts）の zip 名にも `VDeskNum-v1.0.0` のようにこのバージョンが入ります。
 
+- `v1.0.0-beta.1` のように `-` を含むバージョンは、プレリリースとして公開されます（`AssemblyVersion` / `AssemblyFileVersion` は数字のみなので `1.0.0.0` のまま）
+- `release-notes/<タグ>.md` を置いておくと、その内容がリリースノートになります
+
 ```bash
 git tag v1.0.0
 git push origin v1.0.0

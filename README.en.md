@@ -88,6 +88,9 @@ Git Bash:
 
 The build artifact zip is also named with this version, e.g. `VDeskNum-v1.0.0`.
 
+- A version containing `-`, such as `v1.0.0-beta.1`, is published as a pre-release (`AssemblyVersion` / `AssemblyFileVersion` must be numeric, so keep them at `1.0.0.0`)
+- If `release-notes/<tag>.md` exists, its content is used as the release notes
+
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
