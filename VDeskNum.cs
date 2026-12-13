@@ -1,10 +1,15 @@
 // VDeskNum - タスクトレイに「今何番目の仮想デスクトップか」を表示するだけのツール
 // 非公開COM APIは使わず、レジストリを読むだけなので Windows Update で壊れにくい
 //
+// 起動の流れ:
+//   - 手動で起動すると、まず設定ウィンドウを表示する。「この設定で起動」でタスクトレイに常駐する
+//   - ログイン時の自動起動（--startup 付き）では、設定ウィンドウを出さずにそのまま常駐する
+//   - 常駐中にもう一度 exe を起動すると、常駐中のほうが設定ウィンドウを開く
+//   - 常駐中はトレイアイコンの右クリック →「設定...」でも設定ウィンドウを開ける
+//
 // 表示形式:
 //   - 番号＋位置バー（既定）: 大きく現在の番号、その下に全体のうちどこにいるかをバーで表示
 //   - 分数: 「3/8」のように文字で表示
-// フォントと文字サイズはトレイアイコンの右クリックメニューから変更でき、
 // 設定は HKCU\Software\VDeskNum に保存される
 //
 // ビルド（.NET Framework 4 付属の csc で、SDK 不要）:
@@ -21,15 +26,49 @@ using Microsoft.Win32;
 
 static class Program
 {
+    public const string StartupArg = "--startup";
+    const string MutexName = "VDeskNum_SingleInstance";
+    public const string ShowSettingsEventName = "VDeskNum_ShowSettings";
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
-        bool createdNew;
-        using (var mutex = new Mutex(true, "VDeskNum_SingleInstance", out createdNew))
+        bool fromStartup = false;
+        foreach (string a in args)
         {
-            if (!createdNew) return; // 二重起動防止
+            if (string.Equals(a, StartupArg, StringComparison.OrdinalIgnoreCase)) fromStartup = true;
+        }
+
+        bool createdNew;
+        using (var mutex = new Mutex(true, MutexName, out createdNew))
+        using (var showSettings = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName))
+        {
+            if (!createdNew)
+            {
+                // すでに常駐中: 手動で起動されたときだけ、常駐中のほうに設定ウィンドウを開いてもらう
+                if (!fromStartup) showSettings.Set();
+                return;
+            }
+
             Application.EnableVisualStyles();
-            Application.Run(new TrayContext());
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            Settings settings = Settings.Load();
+
+            // 旧形式（--startup なし）の自動起動登録を新しい形に直しておく
+            if (AutoStart.IsEnabled()) AutoStart.Set(true);
+
+            if (!fromStartup)
+            {
+                using (var form = new SettingsForm(settings, true))
+                {
+                    if (form.ShowDialog() != DialogResult.OK) return; // キャンセルなら常駐せずに終了
+                    settings = form.Result;
+                }
+            }
+
+            showSettings.Reset(); // 設定ウィンドウ表示中に来た合図は捨てる
+            Application.Run(new TrayContext(settings, showSettings));
         }
     }
 }
@@ -47,6 +86,22 @@ class Settings
     public int SizePercent = 100; // 枠いっぱいに収まる大きさを 100% とする
 
     public static readonly int[] SizeChoices = { 100, 90, 80, 70, 60 };
+
+    // 保存値を選択肢のうち一番近いものに合わせる（設定画面のコンボボックスと食い違わないように）
+    static int NearestSizeChoice(int value)
+    {
+        int best = SizeChoices[0];
+        foreach (int c in SizeChoices)
+        {
+            if (Math.Abs(c - value) < Math.Abs(best - value)) best = c;
+        }
+        return best;
+    }
+
+    public Settings Clone()
+    {
+        return (Settings)MemberwiseClone();
+    }
 
     public static Settings Load()
     {
@@ -67,7 +122,7 @@ class Settings
                 if (style is int) s.FontStyle = (FontStyle)(int)style & (FontStyle.Bold | FontStyle.Italic);
 
                 object size = key.GetValue("SizePercent");
-                if (size is int && (int)size >= 30 && (int)size <= 100) s.SizePercent = (int)size;
+                if (size is int) s.SizePercent = NearestSizeChoice((int)size);
             }
         }
         catch
@@ -106,7 +161,20 @@ static class AutoStart
 
     static string Command
     {
-        get { return "\"" + Application.ExecutablePath + "\""; }
+        get { return "\"" + Application.ExecutablePath + "\" " + Program.StartupArg; }
+    }
+
+    // 登録値から exe のパス部分だけを取り出す（"C:\...\VDeskNum.exe" --startup → C:\...\VDeskNum.exe）
+    static string ExtractPath(string value)
+    {
+        string v = value.Trim();
+        if (v.StartsWith("\""))
+        {
+            int end = v.IndexOf('"', 1);
+            return end > 0 ? v.Substring(1, end - 1) : v.Trim('"');
+        }
+        int space = v.IndexOf(' ');
+        return space > 0 ? v.Substring(0, space) : v;
     }
 
     public static bool IsEnabled()
@@ -118,9 +186,8 @@ static class AutoStart
                 string value = key == null ? null : key.GetValue(ValueName) as string;
                 if (value == null) return false;
 
-                // exe を移動した場合は古いパスなので「オフ」扱い（クリックすると新しいパスで登録し直す）
-                string path = value.Trim().Trim('"');
-                if (!string.Equals(path, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return false;
+                // exe を移動した場合は古いパスなので「オフ」扱い（オンにし直すと新しいパスで登録する）
+                if (!string.Equals(ExtractPath(value), Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return false;
             }
 
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ApprovedKey))
@@ -147,7 +214,7 @@ static class AutoStart
                 else key.DeleteValue(ValueName, false);
             }
 
-            // メニューから明示的にオンにしたときは、設定アプリ側の「無効」フラグも外す
+            // 明示的にオンにしたときは、設定アプリ側の「無効」フラグも外す
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
             {
                 if (key != null) key.DeleteValue(ValueName, false);
@@ -161,178 +228,18 @@ static class AutoStart
     }
 }
 
-class TrayContext : ApplicationContext
+// 現在の仮想デスクトップの位置をレジストリから読む
+static class DesktopInfo
 {
     const string ExplorerKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
-    const int IconSize = 32; // 高DPIでもぼやけにくいよう大きめに描いて縮小させる
+    static readonly int SessionId = Process.GetCurrentProcess().SessionId;
 
-    static readonly Color BgColor = Color.FromArgb(31, 35, 40);
-    static readonly Color AccentColor = Color.FromArgb(46, 196, 182);
-    static readonly Color DimColor = Color.FromArgb(85, 94, 100);
-
-    [DllImport("user32.dll")]
-    static extern bool DestroyIcon(IntPtr hIcon);
-
-    readonly NotifyIcon tray;
-    readonly System.Windows.Forms.Timer timer;
-    readonly int sessionId;
-    readonly Settings settings;
-
-    ToolStripMenuItem modeBarItem, modeFractionItem, sizeMenu, autoStartItem;
-    string lastState = "";
-    IntPtr lastHIcon = IntPtr.Zero;
-
-    public TrayContext()
-    {
-        sessionId = Process.GetCurrentProcess().SessionId;
-        settings = Settings.Load();
-
-        tray = new NotifyIcon();
-        tray.ContextMenuStrip = BuildMenu();
-
-        Refresh();
-        tray.Visible = true;
-
-        timer = new System.Windows.Forms.Timer();
-        timer.Interval = 300; // ms。切り替え後この程度で反映される
-        timer.Tick += delegate { Refresh(); };
-        timer.Start();
-    }
-
-    // ---- メニュー ----
-
-    ContextMenuStrip BuildMenu()
-    {
-        var menu = new ContextMenuStrip();
-
-        var modeMenu = new ToolStripMenuItem("表示形式");
-        modeBarItem = new ToolStripMenuItem("番号＋位置バー", null, delegate { SetMode(DisplayMode.Bar); });
-        modeFractionItem = new ToolStripMenuItem("分数（3/8）", null, delegate { SetMode(DisplayMode.Fraction); });
-        modeMenu.DropDownItems.Add(modeBarItem);
-        modeMenu.DropDownItems.Add(modeFractionItem);
-        menu.Items.Add(modeMenu);
-
-        menu.Items.Add(new ToolStripMenuItem("フォント...", null, delegate { ChooseFont(); }));
-
-        sizeMenu = new ToolStripMenuItem("文字サイズ");
-        foreach (int p in Settings.SizeChoices)
-        {
-            int percent = p; // クロージャ用にコピー
-            var item = new ToolStripMenuItem(percent + "%", null, delegate { SetSize(percent); });
-            item.Tag = percent;
-            sizeMenu.DropDownItems.Add(item);
-        }
-        menu.Items.Add(sizeMenu);
-
-        menu.Items.Add(new ToolStripSeparator());
-        autoStartItem = new ToolStripMenuItem("ログイン時に自動起動", null, delegate { ToggleAutoStart(); });
-        menu.Items.Add(autoStartItem);
-
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("終了", null, delegate { ExitApp(); }));
-
-        UpdateMenuChecks();
-        return menu;
-    }
-
-    void UpdateMenuChecks()
-    {
-        autoStartItem.Checked = AutoStart.IsEnabled();
-        modeBarItem.Checked = settings.Mode == DisplayMode.Bar;
-        modeFractionItem.Checked = settings.Mode == DisplayMode.Fraction;
-        foreach (ToolStripItem item in sizeMenu.DropDownItems)
-        {
-            var mi = item as ToolStripMenuItem;
-            if (mi != null) mi.Checked = (int)mi.Tag == settings.SizePercent;
-        }
-    }
-
-    void ToggleAutoStart()
-    {
-        if (!AutoStart.Set(!AutoStart.IsEnabled()))
-        {
-            MessageBox.Show("自動起動の設定を変更できませんでした。", "VDeskNum",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        UpdateMenuChecks();
-    }
-
-    void SetMode(DisplayMode mode)
-    {
-        settings.Mode = mode;
-        ApplySettings();
-    }
-
-    void SetSize(int percent)
-    {
-        settings.SizePercent = percent;
-        ApplySettings();
-    }
-
-    void ChooseFont()
-    {
-        using (var dlg = new FontDialog())
-        {
-            dlg.ShowEffects = false;
-            dlg.AllowVerticalFonts = false;
-            dlg.FontMustExist = true;
-            try { dlg.Font = new Font(settings.FontName, 12f, settings.FontStyle); } catch { }
-
-            try
-            {
-                // TrueType 以外のフォントを選ぶと例外になることがあるので握りつぶす
-                if (dlg.ShowDialog() != DialogResult.OK) return;
-
-                // ダイアログのポイント数は使わない（大きさは「文字サイズ」で決める）
-                settings.FontName = dlg.Font.FontFamily.Name;
-                settings.FontStyle = dlg.Font.Style & (FontStyle.Bold | FontStyle.Italic);
-            }
-            catch
-            {
-                MessageBox.Show("このフォントは使用できません。別のフォントを選んでください。", "VDeskNum",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            ApplySettings();
-        }
-    }
-
-    void ApplySettings()
-    {
-        settings.Save();
-        UpdateMenuChecks();
-        lastState = ""; // 次の Refresh で必ず描き直す
-        Refresh();
-    }
-
-    // ---- 状態取得 ----
-
-    void Refresh()
-    {
-        int current, total;
-        GetDesktopPosition(out current, out total);
-
-        string state = current + "/" + total;
-        if (state == lastState) return; // 変化がなければ何もしない
-
-        try
-        {
-            SetIcon(current, total);
-            lastState = state; // 描画に成功したときだけ記録（失敗したら次の Tick で再試行）
-        }
-        catch
-        {
-            return;
-        }
-        tray.Text = "仮想デスクトップ " + (current > 0 ? current.ToString() : "?") + " / " + total;
-    }
-
-    void GetDesktopPosition(out int current, out int total)
+    public static void Get(out int current, out int total)
     {
         byte[] ids = ReadBinary(ExplorerKey + @"\VirtualDesktops", "VirtualDesktopIDs");
 
         // 現在のデスクトップは SessionInfo 側にあることが多い。なければ VirtualDesktops 側を見る
-        byte[] cur = ReadBinary(ExplorerKey + @"\SessionInfo\" + sessionId + @"\VirtualDesktops", "CurrentVirtualDesktop")
+        byte[] cur = ReadBinary(ExplorerKey + @"\SessionInfo\" + SessionId + @"\VirtualDesktops", "CurrentVirtualDesktop")
                      ?? ReadBinary(ExplorerKey + @"\VirtualDesktops", "CurrentVirtualDesktop");
 
         if (ids == null || ids.Length < 16)
@@ -373,44 +280,45 @@ class TrayContext : ApplicationContext
             return null;
         }
     }
+}
 
-    // ---- 描画 ----
+// トレイアイコンの絵を描く（トレイと設定ウィンドウのプレビューで共用）
+static class IconRenderer
+{
+    public const int Size = 32; // 高DPIでもぼやけにくいよう大きめに描いて縮小させる
 
-    void SetIcon(int current, int total)
+    static readonly Color BgColor = Color.FromArgb(31, 35, 40);
+    static readonly Color AccentColor = Color.FromArgb(46, 196, 182);
+    static readonly Color DimColor = Color.FromArgb(85, 94, 100);
+
+    public static Bitmap Render(Settings settings, int current, int total)
     {
         string number = current > 0 ? current.ToString() : "?";
-
-        using (var bmp = new Bitmap(IconSize, IconSize))
+        var bmp = new Bitmap(Size, Size);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
 
             using (var bg = new SolidBrush(BgColor))
-            using (var path = RoundedRect(new RectangleF(0.5f, 0.5f, IconSize - 1, IconSize - 1), 6f))
+            using (var path = RoundedRect(new RectangleF(0.5f, 0.5f, Size - 1, Size - 1), 6f))
                 g.FillPath(bg, path);
 
             if (settings.Mode == DisplayMode.Fraction)
             {
-                DrawFittedText(g, number + "/" + total, new RectangleF(2, 3, IconSize - 4, IconSize - 6));
+                DrawFittedText(g, settings, number + "/" + total, new RectangleF(2, 3, Size - 4, Size - 6));
             }
             else
             {
-                DrawFittedText(g, number, new RectangleF(3, 2, IconSize - 6, 21));
-                DrawPositionBar(g, current, total, new RectangleF(4, 25, IconSize - 8, 4));
+                DrawFittedText(g, settings, number, new RectangleF(3, 2, Size - 6, 21));
+                DrawPositionBar(g, current, total, new RectangleF(4, 25, Size - 8, 4));
             }
-
-            IntPtr hIcon = bmp.GetHicon();
-            Icon old = tray.Icon;
-            tray.Icon = Icon.FromHandle(hIcon);
-            if (old != null) old.Dispose();
-            if (lastHIcon != IntPtr.Zero) DestroyIcon(lastHIcon); // ハンドルリーク防止
-            lastHIcon = hIcon;
         }
+        return bmp;
     }
 
     // 文字の実際の輪郭を枠に収まるよう拡大縮小し、中央に描く（フォントごとの余白の差を吸収する）
-    void DrawFittedText(Graphics g, string text, RectangleF box)
+    static void DrawFittedText(Graphics g, Settings settings, string text, RectangleF box)
     {
         FontFamily family;
         try { family = new FontFamily(settings.FontName); }
@@ -491,13 +399,355 @@ class TrayContext : ApplicationContext
         p.CloseFigure();
         return p;
     }
+}
+
+// 設定ウィンドウ
+class SettingsForm : Form
+{
+    readonly Settings working;
+    readonly RadioButton rbBar, rbFraction;
+    readonly Label lblFont;
+    readonly ComboBox cbSize;
+    readonly CheckBox chkAutoStart;
+    readonly Panel preview;
+    readonly System.Windows.Forms.Timer previewTimer;
+    readonly Font uiFont;
+    Icon windowIcon;
+    Bitmap previewBitmap;
+    int lastCurrent = -1, lastTotal = -1;
+
+    public Settings Result { get { return working.Clone(); } }
+
+    public SettingsForm(Settings current, bool initial)
+    {
+        working = current.Clone();
+
+        Text = "VDeskNum の設定";
+        uiFont = SystemFonts.MessageBoxFont;
+        Font = uiFont;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        ShowInTaskbar = true;
+        ClientSize = new Size(440, 300);
+        try { windowIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Icon = windowIcon; } catch { }
+
+        // プレビュー（実際の 32px アイコンを 3 倍に拡大して表示）
+        var lblPreview = new Label { Text = "プレビュー", Location = new Point(16, 14), AutoSize = true };
+        preview = new Panel { Location = new Point(16, 36), Size = new Size(108, 108), BackColor = Color.FromArgb(32, 32, 32) };
+        preview.Paint += PreviewPaint;
+        var lblPreviewNote = new Label
+        {
+            Text = "今のデスクトップの\n位置で表示しています",
+            Location = new Point(16, 150),
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText
+        };
+
+        int x = 150;
+
+        var grpMode = new GroupBox { Text = "表示形式", Location = new Point(x, 10), Size = new Size(274, 72) };
+        rbBar = new RadioButton { Text = "番号＋位置バー", Location = new Point(12, 22), AutoSize = true };
+        rbFraction = new RadioButton { Text = "分数（3/8）", Location = new Point(12, 44), AutoSize = true };
+        rbBar.Checked = working.Mode == DisplayMode.Bar;
+        rbFraction.Checked = working.Mode == DisplayMode.Fraction;
+        rbBar.CheckedChanged += delegate { if (rbBar.Checked) { working.Mode = DisplayMode.Bar; RefreshPreview(true); } };
+        rbFraction.CheckedChanged += delegate { if (rbFraction.Checked) { working.Mode = DisplayMode.Fraction; RefreshPreview(true); } };
+        grpMode.Controls.Add(rbBar);
+        grpMode.Controls.Add(rbFraction);
+
+        var lblFontCaption = new Label { Text = "フォント", Location = new Point(x, 96), AutoSize = true };
+        lblFont = new Label { Location = new Point(x + 70, 96), Size = new Size(120, 20), AutoEllipsis = true };
+        var btnFont = new Button { Text = "変更...", Location = new Point(x + 194, 91), Size = new Size(80, 26) };
+        btnFont.Click += delegate { ChooseFont(); };
+
+        var lblSize = new Label { Text = "文字サイズ", Location = new Point(x, 132), AutoSize = true };
+        cbSize = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x + 70, 128), Size = new Size(80, 24) };
+        foreach (int p in Settings.SizeChoices) cbSize.Items.Add(p + "%");
+        int sizeIndex = Array.IndexOf(Settings.SizeChoices, working.SizePercent);
+        cbSize.SelectedIndex = sizeIndex >= 0 ? sizeIndex : 0;
+        cbSize.SelectedIndexChanged += delegate
+        {
+            working.SizePercent = Settings.SizeChoices[cbSize.SelectedIndex];
+            RefreshPreview(true);
+        };
+
+        chkAutoStart = new CheckBox
+        {
+            Text = "ログイン時に自動起動する（設定画面は出さずに常駐します）",
+            Location = new Point(16, 200),
+            AutoSize = true,
+            Checked = AutoStart.IsEnabled()
+        };
+
+        var btnOk = new Button
+        {
+            Text = initial ? "この設定で起動" : "OK",
+            Location = new Point(initial ? 196 : 236, 252),
+            Size = new Size(initial ? 130 : 90, 30),
+            DialogResult = DialogResult.OK
+        };
+        var btnCancel = new Button
+        {
+            Text = initial ? "起動しない" : "キャンセル",
+            Location = new Point(334, 252),
+            Size = new Size(90, 30),
+            DialogResult = DialogResult.Cancel
+        };
+        AcceptButton = btnOk;
+        CancelButton = btnCancel;
+
+        Controls.AddRange(new Control[] {
+            lblPreview, preview, lblPreviewNote, grpMode,
+            lblFontCaption, lblFont, btnFont, lblSize, cbSize,
+            chkAutoStart, btnOk, btnCancel
+        });
+
+        UpdateFontLabel();
+
+        // プレビューは今いるデスクトップの位置で描き、切り替えにも追従する
+        previewTimer = new System.Windows.Forms.Timer { Interval = 300 };
+        previewTimer.Tick += delegate { RefreshPreview(false); };
+        RefreshPreview(true);
+        previewTimer.Start();
+
+        FormClosing += OnFormClosing;
+
+        // 常駐中のプロセスから開いたときに、他のウィンドウの裏に隠れないようにする
+        Shown += delegate
+        {
+            TopMost = true;
+            Activate();
+            TopMost = false;
+        };
+    }
+
+    void OnFormClosing(object sender, FormClosingEventArgs e)
+    {
+        if (DialogResult != DialogResult.OK) return;
+
+        working.Save();
+        bool wantAuto = chkAutoStart.Checked;
+        // オフのときは、古いパスで残っている登録も含めて必ず消す
+        if ((!wantAuto || !AutoStart.IsEnabled()) && !AutoStart.Set(wantAuto))
+        {
+            MessageBox.Show(this, "自動起動の設定を変更できませんでした。", "VDeskNum",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            previewTimer.Dispose();
+            if (previewBitmap != null) previewBitmap.Dispose();
+            if (windowIcon != null) windowIcon.Dispose();
+            uiFont.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    void UpdateFontLabel()
+    {
+        string style = "";
+        if ((working.FontStyle & FontStyle.Bold) != 0) style += " 太字";
+        if ((working.FontStyle & FontStyle.Italic) != 0) style += " 斜体";
+        lblFont.Text = working.FontName + style;
+    }
+
+    void ChooseFont()
+    {
+        using (var dlg = new FontDialog())
+        {
+            dlg.ShowEffects = false;
+            dlg.AllowVerticalFonts = false;
+            dlg.FontMustExist = true;
+            try { dlg.Font = new Font(working.FontName, 12f, working.FontStyle); } catch { }
+
+            try
+            {
+                // TrueType 以外のフォントを選ぶと例外になることがある
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                // ダイアログのポイント数は使わない（大きさは「文字サイズ」で決める）
+                working.FontName = dlg.Font.FontFamily.Name;
+                working.FontStyle = dlg.Font.Style & (FontStyle.Bold | FontStyle.Italic);
+            }
+            catch
+            {
+                MessageBox.Show(this, "このフォントは使用できません。別のフォントを選んでください。", "VDeskNum",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+        }
+        UpdateFontLabel();
+        RefreshPreview(true);
+    }
+
+    void RefreshPreview(bool force)
+    {
+        int current, total;
+        DesktopInfo.Get(out current, out total);
+        if (!force && current == lastCurrent && total == lastTotal) return;
+        lastCurrent = current;
+        lastTotal = total;
+
+        try
+        {
+            Bitmap next = IconRenderer.Render(working, current, total);
+            if (previewBitmap != null) previewBitmap.Dispose();
+            previewBitmap = next;
+        }
+        catch
+        {
+            // プレビューが描けなくても設定はできる
+        }
+        preview.Invalidate();
+    }
+
+    void PreviewPaint(object sender, PaintEventArgs e)
+    {
+        if (previewBitmap == null) return;
+        e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+        e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+        int s = IconRenderer.Size * 3;
+        int ox = (preview.ClientSize.Width - s) / 2;
+        int oy = (preview.ClientSize.Height - s) / 2;
+        e.Graphics.DrawImage(previewBitmap, new Rectangle(ox, oy, s, s));
+    }
+}
+
+class TrayContext : ApplicationContext
+{
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr hIcon);
+
+    readonly NotifyIcon tray;
+    readonly System.Windows.Forms.Timer timer;
+    readonly Control invoker; // 別スレッドから UI スレッドに処理を渡すための見えないコントロール
+    readonly EventWaitHandle showSettingsSignal;
+    Settings settings;
+    SettingsForm openForm;
+
+    string lastState = "";
+    IntPtr lastHIcon = IntPtr.Zero;
+    volatile bool exiting;
+
+    public TrayContext(Settings initialSettings, EventWaitHandle showSettings)
+    {
+        settings = initialSettings;
+        showSettingsSignal = showSettings;
+
+        invoker = new Control();
+        IntPtr unused = invoker.Handle; // UI スレッド上でウィンドウハンドルを確実に作っておく（BeginInvoke に必要）
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(new ToolStripMenuItem("設定...", null, delegate { ShowSettings(); }));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("終了", null, delegate { ExitApp(); }));
+
+        tray = new NotifyIcon();
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += delegate { ShowSettings(); };
+
+        Refresh();
+        tray.Visible = true;
+
+        timer = new System.Windows.Forms.Timer();
+        timer.Interval = 300; // ms。切り替え後この程度で反映される
+        timer.Tick += delegate { Refresh(); };
+        timer.Start();
+
+        // 2つ目の exe が起動されたら設定ウィンドウを開く
+        var listener = new Thread(ListenForShowSettings);
+        listener.IsBackground = true;
+        listener.Start();
+    }
+
+    void ListenForShowSettings()
+    {
+        while (!exiting)
+        {
+            try
+            {
+                if (!showSettingsSignal.WaitOne(1000)) continue;
+                if (exiting) return;
+                invoker.BeginInvoke(new MethodInvoker(ShowSettings));
+            }
+            catch
+            {
+                return; // ハンドルが閉じられた（終了中）
+            }
+        }
+    }
+
+    void ShowSettings()
+    {
+        if (openForm != null)
+        {
+            // すでに開いていれば前面に出すだけ
+            if (openForm.WindowState == FormWindowState.Minimized) openForm.WindowState = FormWindowState.Normal;
+            openForm.Activate();
+            return;
+        }
+
+        using (openForm = new SettingsForm(settings, false))
+        {
+            if (openForm.ShowDialog() == DialogResult.OK)
+            {
+                settings = openForm.Result;
+                lastState = ""; // 次の Refresh で必ず描き直す
+                Refresh();
+            }
+        }
+        openForm = null;
+    }
+
+    void Refresh()
+    {
+        int current, total;
+        DesktopInfo.Get(out current, out total);
+
+        string state = current + "/" + total;
+        if (state == lastState) return; // 変化がなければ何もしない
+
+        try
+        {
+            SetIcon(current, total);
+            lastState = state; // 描画に成功したときだけ記録（失敗したら次の Tick で再試行）
+        }
+        catch
+        {
+            return;
+        }
+        tray.Text = "仮想デスクトップ " + (current > 0 ? current.ToString() : "?") + " / " + total;
+    }
+
+    void SetIcon(int current, int total)
+    {
+        using (Bitmap bmp = IconRenderer.Render(settings, current, total))
+        {
+            IntPtr hIcon = bmp.GetHicon();
+            Icon old = tray.Icon;
+            tray.Icon = Icon.FromHandle(hIcon);
+            if (old != null) old.Dispose();
+            if (lastHIcon != IntPtr.Zero) DestroyIcon(lastHIcon); // ハンドルリーク防止
+            lastHIcon = hIcon;
+        }
+    }
 
     void ExitApp()
     {
+        exiting = true;
+        if (openForm != null) openForm.Close();
         timer.Stop();
         tray.Visible = false;
         tray.Dispose();
         if (lastHIcon != IntPtr.Zero) DestroyIcon(lastHIcon);
+        invoker.Dispose();
         Application.Exit();
     }
 }

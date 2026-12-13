@@ -19,8 +19,9 @@ It does not use any undocumented COM APIs. It only reads the registry (`HKCU\Sof
 ## Usage
 
 1. Download `VDeskNum.exe` from [Releases](../../releases)
-2. Run it, and the number appears in the system tray
-3. To quit, right-click the icon → 「終了」 (Exit)
+2. Run it, and the settings window opens. Adjust the settings while watching the preview, then click 「この設定で起動」 (Start with these settings) to put it in the system tray. 「起動しない」 (Don't start) quits without doing anything
+3. To change settings later, right-click the tray icon → 「設定...」 (Settings...), or double-click the icon. Running the exe again also opens the window
+4. To quit, right-click the icon → 「終了」 (Exit)
 
 > The exe is not code-signed, so SmartScreen may show a warning the first time. Click "More info" → "Run anyway" to start it.
 >
@@ -32,14 +33,14 @@ It does not use any undocumented COM APIs. It only reads the registry (`HKCU\Sof
 
 ### Settings
 
-Right-click the tray icon to change these settings. They are saved in `HKCU\Software\VDeskNum` and kept the next time you start the app.
+The settings window has these options. The preview shows the actual icon for the desktop you are on now. Settings are saved in `HKCU\Software\VDeskNum` and kept the next time you start the app.
 
-| Menu (Japanese) | English | Description |
+| Item (Japanese) | English | Description |
 |---|---|---|
 | 表示形式 | Display style | 「番号＋位置バー」 number + position bar (default) / 「分数（3/8）」 fraction |
-| フォント... | Font... | Font family and style (bold/italic) for the digits (the size in the dialog is ignored) |
+| フォント | Font | Font family and style (bold/italic) for the digits (the size in the dialog is ignored) |
 | 文字サイズ | Text size | 100% (fills the icon) down to 60% |
-| ログイン時に自動起動 | Start at login | Turn on/off (adds an entry to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; no admin rights needed) |
+| ログイン時に自動起動する | Start at login | Turn on/off (adds an entry to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; no admin rights needed) |
 
 With up to 10 desktops, the bar is split into segments; with 11 or more, a marker moves along a single bar.
 
@@ -60,7 +61,7 @@ Windows 11 hides new tray icons behind the "^" overflow. To keep it visible:
 
 ### Start at login
 
-Turn on 「ログイン時に自動起動」 (Start at login) from the tray icon's right-click menu.
+Turn on 「ログイン時に自動起動する」 (Start at login) in the settings window. At login the app goes straight to the system tray without showing the settings window.
 If you move the exe somewhere else, run it from the new location and turn the option on again to update the path.
 If you stop using the tool, turn the option off before deleting the exe so no startup entry is left behind. To also remove the display settings, delete `HKCU\Software\VDeskNum` with Registry Editor.
 
