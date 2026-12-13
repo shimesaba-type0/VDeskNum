@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="160" alt="VDeskNum logo"></p>
+
 # VDeskNum
 
 [日本語](README.md) | [English](README.en.md) | **やさしい にほんご**

@@ -8,7 +8,7 @@
 // 設定は HKCU\Software\VDeskNum に保存される
 //
 // ビルド（.NET Framework 4 付属の csc で、SDK 不要）:
-//   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -out:VDeskNum.exe VDeskNum.cs
+//   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -win32icon:VDeskNum.ico -out:VDeskNum.exe VDeskNum.cs
 
 using System;
 using System.Diagnostics;
