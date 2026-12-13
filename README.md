@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" width="160" alt="VDeskNum logo"></p>
+<p align="center"><img src="assets/icon.svg" width="160" alt="VDeskNum logo"></p>
 
 # VDeskNum
 
