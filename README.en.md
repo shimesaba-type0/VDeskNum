@@ -51,8 +51,12 @@ These are the actual 32px icons, scaled up 4x. Two-digit numbers shrink automati
 
 ### Always show the icon
 
-Windows 11 hides new tray icons behind the "^" overflow.
-Go to Settings → Personalization → Taskbar → Other system tray icons and turn VDeskNum on.
+Windows 11 hides new tray icons behind the "^" overflow. To keep it visible:
+
+1. Open Settings (`Win + I`)
+2. Go to Personalization → Taskbar
+3. Expand "Other system tray icons"
+4. Turn VDeskNum on
 
 ### Start at login
 
