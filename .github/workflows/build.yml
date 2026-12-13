@@ -15,15 +15,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # git describe でタグを参照するため
 
       - name: Determine version
         id: version
         shell: pwsh
         run: |
-          # タグ上なら v1.0.0、タグ以降のコミットなら v1.0.0-3-gabc1234、タグがまだなければ短い SHA
-          $v = git describe --tags --always
+          # VDeskNum.cs の AssemblyInformationalVersion からバージョンを読む
+          $m = Select-String -Path VDeskNum.cs -Pattern 'AssemblyInformationalVersion\("([^"]+)"\)'
+          if (-not $m) { Write-Error "VDeskNum.cs にバージョンが見つかりません"; exit 1 }
+          $v = "v" + $m.Matches[0].Groups[1].Value
+          # タグからのビルドでは、タグとソースのバージョンが一致しているか確認する
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne $v) {
+            Write-Error "タグ ${{ github.ref_name }} と VDeskNum.cs のバージョン $v が一致しません"
+            exit 1
+          }
           "value=$v" >> $env:GITHUB_OUTPUT
 
       - name: Build with csc (.NET Framework 4)

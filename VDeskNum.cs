@@ -17,6 +17,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Reflection;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -24,8 +25,26 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+// バージョンはここで管理する（CI がこの値を読んで成果物の名前に使い、タグとの一致も確認する）
+[assembly: AssemblyTitle("VDeskNum")]
+[assembly: AssemblyProduct("VDeskNum")]
+[assembly: AssemblyDescription("タスクトレイに現在の仮想デスクトップ番号を表示するツール")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 shimesaba-type0 / MIT License")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
+
 static class Program
 {
+    public static string Version
+    {
+        get
+        {
+            var attrs = typeof(Program).Assembly.GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false);
+            return attrs.Length > 0 ? ((AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion : "";
+        }
+    }
+
     public const string StartupArg = "--startup";
     const string MutexName = "VDeskNum_SingleInstance";
     public const string ShowSettingsEventName = "VDeskNum_ShowSettings";
@@ -422,7 +441,7 @@ class SettingsForm : Form
     {
         working = current.Clone();
 
-        Text = "VDeskNum の設定";
+        Text = "VDeskNum v" + Program.Version + " の設定";
         uiFont = SystemFonts.MessageBoxFont;
         Font = uiFont;
         AutoScaleMode = AutoScaleMode.Dpi;
