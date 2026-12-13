@@ -16,17 +16,17 @@ Windows 11 のタスクトレイに「今いる仮想デスクトップの番号
 
 ## 使い方
 
-1. [Releases](../../releases) から `VDeskNum.exe` をダウンロード
+1. [Releases](../../releases) から `VDeskNum-v<バージョン>.zip` をダウンロードして展開
 2. 実行すると設定ウィンドウが開きます。プレビューを見ながら設定して「この設定で起動」を押すと、タスクトレイに常駐します（「起動しない」なら何もせずに終了します）
 3. 常駐中に設定を変えたいときは、トレイアイコンを右クリック →「設定...」（ダブルクリックでも開きます）。exe をもう一度起動しても開きます
 4. 終了はアイコンを右クリック →「終了」
 
 > 署名していない exe なので、初回は SmartScreen の警告が出ることがあります。「詳細情報」→「実行」で起動できます。
 >
-> ダウンロードしたファイルが改ざんされていないかは、リリースに載っている SHA256 と照合できます（PowerShell）:
+> ダウンロードした zip が改ざんされていないかは、リリースに載っている SHA256 と照合できます（PowerShell）:
 >
 > ```powershell
-> Get-FileHash .\VDeskNum.exe -Algorithm SHA256
+> Get-FileHash .\VDeskNum-v1.0.0.zip -Algorithm SHA256
 > ```
 
 ### 設定
@@ -82,7 +82,7 @@ Git Bash:
 ## リリース手順（メンテナ向け）
 
 1. `VDeskNum.cs` 冒頭の `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion` を新しいバージョンに更新して main にマージ
-2. 同じバージョンのタグを push すると、GitHub Actions がビルドして Releases に exe を添付します（タグとソースのバージョンが違うとビルドが失敗します）
+2. 同じバージョンのタグを push すると、GitHub Actions がビルドして、exe・LICENSE・README をまとめた `VDeskNum-<タグ>.zip` と SHA256 を Releases に添付します（タグとソースのバージョンが違うとビルドが失敗します）。先に GitHub の画面でリリースを作ってあれば、本文はそのままで zip だけを添付します
 
 ビルド成果物（Artifacts）の zip 名にも `VDeskNum-v1.0.0` のようにこのバージョンが入ります。
 

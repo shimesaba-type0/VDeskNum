@@ -18,17 +18,17 @@ It does not use any undocumented COM APIs. It only reads the registry (`HKCU\Sof
 
 ## Usage
 
-1. Download `VDeskNum.exe` from [Releases](../../releases)
+1. Download `VDeskNum-v<version>.zip` from [Releases](../../releases) and extract it
 2. Run it, and the settings window opens. Adjust the settings while watching the preview, then click 「この設定で起動」 (Start with these settings) to put it in the system tray. 「起動しない」 (Don't start) quits without doing anything
 3. To change settings later, right-click the tray icon → 「設定...」 (Settings...), or double-click the icon. Running the exe again also opens the window
 4. To quit, right-click the icon → 「終了」 (Exit)
 
 > The exe is not code-signed, so SmartScreen may show a warning the first time. Click "More info" → "Run anyway" to start it.
 >
-> You can check that the download has not been tampered with by comparing it with the SHA256 hash shown on the release page (PowerShell):
+> You can check that the downloaded zip has not been tampered with by comparing it with the SHA256 hash shown on the release page (PowerShell):
 >
 > ```powershell
-> Get-FileHash .\VDeskNum.exe -Algorithm SHA256
+> Get-FileHash .\VDeskNum-v1.0.0.zip -Algorithm SHA256
 > ```
 
 ### Settings
@@ -84,7 +84,7 @@ Git Bash:
 ## Releasing (for maintainers)
 
 1. Update `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion` at the top of `VDeskNum.cs` and merge to main
-2. Push a tag with the same version. GitHub Actions builds the exe and attaches it to a release (the build fails if the tag and the source version differ)
+2. Push a tag with the same version. GitHub Actions builds the exe and attaches `VDeskNum-<tag>.zip` (exe, LICENSE and READMEs) plus its SHA256 to a release (the build fails if the tag and the source version differ). If you already created the release in the GitHub UI, only the zip is attached and the notes are left as they are
 
 The build artifact zip is also named with this version, e.g. `VDeskNum-v1.0.0`.
 

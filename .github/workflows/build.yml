@@ -49,16 +49,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $hash = (Get-FileHash VDeskNum.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  VDeskNum.exe" | Out-File -Encoding ascii VDeskNum.exe.sha256
+          $zip = "VDeskNum-$tag.zip"
+
+          # exe と LICENSE・README を zip にまとめる（MIT ライセンスの表示を同梱するため）
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item VDeskNum.exe, LICENSE, README.md, README.en.md, README.easy-ja.md -Destination package
+          Compress-Archive -Path package/* -DestinationPath $zip -Force
+
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
 
           # release-notes/<タグ>.md があれば本文に使い、最後に SHA256 を付ける
           $notes = ""
           if (Test-Path "release-notes/$tag.md") { $notes = Get-Content "release-notes/$tag.md" -Raw -Encoding utf8 }
-          $notes += "`n`n---`n`nSHA256 (VDeskNum.exe): ``$hash``"
+          $notes += "`n`n---`n`nSHA256 ($zip): ``$hash``"
           Set-Content -Path notes.md -Value $notes -Encoding utf8
+
+          # すでに UI でリリースを作ってあれば、zip を添付するだけにする（本文はそのまま）
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip "$zip.sha256" --clobber
+            exit $LASTEXITCODE
+          }
 
           # v1.0.0-beta.1 のように「-」を含むタグはプレリリースとして公開する
           $flags = @()
           if ($tag.Contains("-")) { $flags += "--prerelease" }
-          gh release create $tag VDeskNum.exe VDeskNum.exe.sha256 --title "VDeskNum $tag" --notes-file notes.md @flags
+          gh release create $tag $zip "$zip.sha256" --title "VDeskNum $tag" --notes-file notes.md @flags
