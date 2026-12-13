@@ -87,6 +87,17 @@ class Settings
 
     public static readonly int[] SizeChoices = { 100, 90, 80, 70, 60 };
 
+    // 保存値を選択肢のうち一番近いものに合わせる（設定画面のコンボボックスと食い違わないように）
+    static int NearestSizeChoice(int value)
+    {
+        int best = SizeChoices[0];
+        foreach (int c in SizeChoices)
+        {
+            if (Math.Abs(c - value) < Math.Abs(best - value)) best = c;
+        }
+        return best;
+    }
+
     public Settings Clone()
     {
         return (Settings)MemberwiseClone();
@@ -111,7 +122,7 @@ class Settings
                 if (style is int) s.FontStyle = (FontStyle)(int)style & (FontStyle.Bold | FontStyle.Italic);
 
                 object size = key.GetValue("SizePercent");
-                if (size is int && (int)size >= 30 && (int)size <= 100) s.SizePercent = (int)size;
+                if (size is int) s.SizePercent = NearestSizeChoice((int)size);
             }
         }
         catch
@@ -400,6 +411,8 @@ class SettingsForm : Form
     readonly CheckBox chkAutoStart;
     readonly Panel preview;
     readonly System.Windows.Forms.Timer previewTimer;
+    readonly Font uiFont;
+    Icon windowIcon;
     Bitmap previewBitmap;
     int lastCurrent = -1, lastTotal = -1;
 
@@ -410,7 +423,8 @@ class SettingsForm : Form
         working = current.Clone();
 
         Text = "VDeskNum の設定";
-        Font = SystemFonts.MessageBoxFont;
+        uiFont = SystemFonts.MessageBoxFont;
+        Font = uiFont;
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -418,7 +432,7 @@ class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = true;
         ClientSize = new Size(440, 300);
-        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        try { windowIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Icon = windowIcon; } catch { }
 
         // プレビュー（実際の 32px アイコンを 3 倍に拡大して表示）
         var lblPreview = new Label { Text = "プレビュー", Location = new Point(16, 14), AutoSize = true };
@@ -500,6 +514,14 @@ class SettingsForm : Form
         previewTimer.Start();
 
         FormClosing += OnFormClosing;
+
+        // 常駐中のプロセスから開いたときに、他のウィンドウの裏に隠れないようにする
+        Shown += delegate
+        {
+            TopMost = true;
+            Activate();
+            TopMost = false;
+        };
     }
 
     void OnFormClosing(object sender, FormClosingEventArgs e)
@@ -508,7 +530,8 @@ class SettingsForm : Form
 
         working.Save();
         bool wantAuto = chkAutoStart.Checked;
-        if (wantAuto != AutoStart.IsEnabled() && !AutoStart.Set(wantAuto))
+        // オフのときは、古いパスで残っている登録も含めて必ず消す
+        if ((!wantAuto || !AutoStart.IsEnabled()) && !AutoStart.Set(wantAuto))
         {
             MessageBox.Show(this, "自動起動の設定を変更できませんでした。", "VDeskNum",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -521,6 +544,8 @@ class SettingsForm : Form
         {
             previewTimer.Dispose();
             if (previewBitmap != null) previewBitmap.Dispose();
+            if (windowIcon != null) windowIcon.Dispose();
+            uiFont.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -617,7 +642,7 @@ class TrayContext : ApplicationContext
         showSettingsSignal = showSettings;
 
         invoker = new Control();
-        invoker.CreateControl();
+        IntPtr unused = invoker.Handle; // UI スレッド上でウィンドウハンドルを確実に作っておく（BeginInvoke に必要）
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("設定...", null, delegate { ShowSettings(); }));
