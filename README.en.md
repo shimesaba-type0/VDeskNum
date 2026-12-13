@@ -83,7 +83,10 @@ Git Bash:
 
 ## Releasing (for maintainers)
 
-Pushing a tag of the form `v*` makes GitHub Actions build the exe and attach it to a release.
+1. Update `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion` at the top of `VDeskNum.cs` and merge to main
+2. Push a tag with the same version. GitHub Actions builds the exe and attaches it to a release (the build fails if the tag and the source version differ)
+
+The build artifact zip is also named with this version, e.g. `VDeskNum-v1.0.0`.
 
 ```bash
 git tag v1.0.0

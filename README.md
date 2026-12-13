@@ -81,7 +81,10 @@ Git Bash:
 
 ## リリース手順（メンテナ向け）
 
-`v*` 形式のタグを push すると、GitHub Actions がビルドして Releases に exe を添付します。
+1. `VDeskNum.cs` 冒頭の `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion` を新しいバージョンに更新して main にマージ
+2. 同じバージョンのタグを push すると、GitHub Actions がビルドして Releases に exe を添付します（タグとソースのバージョンが違うとビルドが失敗します）
+
+ビルド成果物（Artifacts）の zip 名にも `VDeskNum-v1.0.0` のようにこのバージョンが入ります。
 
 ```bash
 git tag v1.0.0
