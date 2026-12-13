@@ -64,7 +64,7 @@ class Settings
                 if (!string.IsNullOrEmpty(font)) s.FontName = font;
 
                 object style = key.GetValue("FontStyle");
-                if (style is int) s.FontStyle = (FontStyle)(int)style;
+                if (style is int) s.FontStyle = (FontStyle)(int)style & (FontStyle.Bold | FontStyle.Italic);
 
                 object size = key.GetValue("SizePercent");
                 if (size is int && (int)size >= 30 && (int)size <= 100) s.SizePercent = (int)size;
@@ -198,11 +198,21 @@ class TrayContext : ApplicationContext
             dlg.FontMustExist = true;
             try { dlg.Font = new Font(settings.FontName, 12f, settings.FontStyle); } catch { }
 
-            if (dlg.ShowDialog() != DialogResult.OK) return;
+            try
+            {
+                // TrueType 以外のフォントを選ぶと例外になることがあるので握りつぶす
+                if (dlg.ShowDialog() != DialogResult.OK) return;
 
-            // ダイアログのポイント数は使わない（大きさは「文字サイズ」で決める）
-            settings.FontName = dlg.Font.FontFamily.Name;
-            settings.FontStyle = dlg.Font.Style & (FontStyle.Bold | FontStyle.Italic);
+                // ダイアログのポイント数は使わない（大きさは「文字サイズ」で決める）
+                settings.FontName = dlg.Font.FontFamily.Name;
+                settings.FontStyle = dlg.Font.Style & (FontStyle.Bold | FontStyle.Italic);
+            }
+            catch
+            {
+                MessageBox.Show("このフォントは使用できません。別のフォントを選んでください。", "VDeskNum",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             ApplySettings();
         }
     }
@@ -224,9 +234,16 @@ class TrayContext : ApplicationContext
 
         string state = current + "/" + total;
         if (state == lastState) return; // 変化がなければ何もしない
-        lastState = state;
 
-        SetIcon(current, total);
+        try
+        {
+            SetIcon(current, total);
+            lastState = state; // 描画に成功したときだけ記録（失敗したら次の Tick で再試行）
+        }
+        catch
+        {
+            return;
+        }
         tray.Text = "仮想デスクトップ " + (current > 0 ? current.ToString() : "?") + " / " + total;
     }
 
@@ -317,10 +334,19 @@ class TrayContext : ApplicationContext
     {
         FontFamily family;
         try { family = new FontFamily(settings.FontName); }
-        catch { family = new FontFamily("Segoe UI"); }
+        catch { family = FontFamily.GenericSansSerif; }
 
         FontStyle style = settings.FontStyle;
-        if (!family.IsStyleAvailable(style)) style = FontStyle.Regular;
+        if (!family.IsStyleAvailable(style))
+        {
+            style = FontStyle.Regular;
+            if (!family.IsStyleAvailable(style))
+            {
+                family.Dispose();
+                family = FontFamily.GenericSansSerif;
+                style = FontStyle.Bold;
+            }
+        }
 
         using (family)
         using (var path = new GraphicsPath())
