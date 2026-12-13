@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="160" alt="VDeskNum logo"></p>
+
 # VDeskNum
 
 **日本語** | [English](README.en.md) | [やさしい にほんご](README.easy-ja.md)
@@ -39,6 +41,12 @@ Windows 11 のタスクトレイに「今いる仮想デスクトップの番号
 
 位置バーはデスクトップ10枚までは区切り表示、11枚以上は1本のバー上のマーカーで位置を示します。
 
+#### 参考: もし 42 枚開いたら
+
+実際のアイコン（32px）を4倍に拡大したものです。2桁でも数字は自動で縮んで収まり、バーはマーカー表示に切り替わります。
+
+![42枚開いたときの表示例](assets/example-42.png)
+
 ### アイコンを常に表示する
 
 Windows 11 では新しいトレイアイコンが「^」の中に隠れます。
@@ -57,13 +65,13 @@ exe を別の場所に移動した場合は、移動先で起動してもう一�
 コマンドプロンプト / PowerShell:
 
 ```
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -out:VDeskNum.exe VDeskNum.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -win32icon:VDeskNum.ico -out:VDeskNum.exe VDeskNum.cs
 ```
 
 Git Bash:
 
 ```bash
-/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe -target:winexe -codepage:65001 -out:VDeskNum.exe VDeskNum.cs
+/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe -target:winexe -codepage:65001 -win32icon:VDeskNum.ico -out:VDeskNum.exe VDeskNum.cs
 ```
 
 ## リリース手順（メンテナ向け）

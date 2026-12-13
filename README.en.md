@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="160" alt="VDeskNum logo"></p>
+
 # VDeskNum
 
 [日本語](README.md) | **English** | [やさしい にほんご](README.easy-ja.md)
@@ -41,6 +43,12 @@ Right-click the tray icon to change these settings. They are saved in `HKCU\Soft
 
 With up to 10 desktops, the bar is split into segments; with 11 or more, a marker moves along a single bar.
 
+#### For reference: what if you open 42 desktops?
+
+These are the actual 32px icons, scaled up 4x. Two-digit numbers shrink automatically to fit, and the bar switches to a moving marker.
+
+![Example with 42 desktops](assets/example-42.png)
+
 ### Always show the icon
 
 Windows 11 hides new tray icons behind the "^" overflow.
@@ -59,13 +67,13 @@ No .NET SDK is needed. The C# compiler (csc) that ships with Windows is enough.
 Command Prompt / PowerShell:
 
 ```
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -out:VDeskNum.exe VDeskNum.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe -codepage:65001 -win32icon:VDeskNum.ico -out:VDeskNum.exe VDeskNum.cs
 ```
 
 Git Bash:
 
 ```bash
-/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe -target:winexe -codepage:65001 -out:VDeskNum.exe VDeskNum.cs
+/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe -target:winexe -codepage:65001 -win32icon:VDeskNum.ico -out:VDeskNum.exe VDeskNum.cs
 ```
 
 ## Releasing (for maintainers)
